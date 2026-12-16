@@ -1,0 +1,52 @@
+#!/bin/sh
+# Tiny Ubuntu browser launcher.
+#
+# Chromium is a snap fetched from the network by the single
+# background installer (tiny-install-browser, started by
+# tiny-firstboot.service at boot). This launcher never installs
+# anything itself and opens no window while waiting: if the snap
+# is not there yet, it makes sure the background installer is
+# running, waits quietly for the snap to appear, then launches
+# it. If the installer already finished without a result (e.g.
+# no network at boot), it exits quietly; clicking Chromium again
+# retries through the same background installer.
+set -u
+
+STATE_DIR=/var/lib/tiny-ubuntu
+LOCK=$STATE_DIR/browser-install.lock
+mkdir -p "$STATE_DIR" 2>/dev/null || true
+
+if [ -x /snap/bin/chromium ]; then
+    exec /snap/bin/chromium --no-first-run --disable-dev-shm-usage "$@"
+fi
+if command -v chromium >/dev/null 2>&1; then
+    exec chromium --no-first-run "$@"
+fi
+if command -v chromium-browser >/dev/null 2>&1; then
+    exec chromium-browser --no-first-run "$@"
+fi
+
+# Not installed yet: start the one background installer if none is
+# running (lock free); if the lock is held, an install is already
+# in flight and no second one must be started.
+if flock -n "$LOCK" true 2>/dev/null; then
+    LOG=/var/log/tiny-firstboot.log
+    [ -w "$LOG" ] || LOG=/tmp/tiny-firstboot.log
+    setsid /usr/local/bin/tiny-install-browser \
+        >>"$LOG" 2>&1 </dev/null &
+fi
+
+WAITED=0
+while [ "$WAITED" -lt 1800 ]; do
+    if [ -x /snap/bin/chromium ]; then
+        exec /snap/bin/chromium --no-first-run --disable-dev-shm-usage "$@"
+    fi
+    # Installer finished (lock free again) without producing the
+    # snap: stop waiting quietly instead of spinning forever.
+    if [ "$WAITED" -ge 15 ] && flock -n "$LOCK" true 2>/dev/null; then
+        break
+    fi
+    sleep 3
+    WAITED=$((WAITED + 3))
+done
+exit 0

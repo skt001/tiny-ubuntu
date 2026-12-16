@@ -1,0 +1,23 @@
+[Unit]
+Description=Tiny Ubuntu first-boot setup (Chromium snap from network, detached)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/tiny-ubuntu/browser.done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Do not block the graphical login or the boot transaction: spawn the
+# installer detached (new session, log to tiny-firstboot.log) and exit
+# immediately. tiny-install-browser is the single place that runs
+# the snap install (lock-serialised, no window, no prompts); it
+# never launches the browser. The launch happens from the graphical
+# session (tiny-browser via the openbox autostart or a desktop
+# click), which waits quietly for the snap to appear. The
+# browser.done condition is true on every live boot by design (the
+# overlay is ephemeral, so the snap must be fetched each boot).
+ExecStart=/bin/sh -c 'setsid /usr/local/bin/tiny-install-browser >>/var/log/tiny-firstboot.log 2>&1 </dev/null &'
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

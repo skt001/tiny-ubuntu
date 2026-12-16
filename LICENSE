@@ -1,0 +1,91 @@
+Tiny Ubuntu — ライセンス
+==========================
+
+このリポジトリの権利関係は、次の文書で定めます。
+
+- 本ファイル (LICENSE): 本体スクリプトと設定のライセンス
+- NOTICE: 第三者由来の構成要素、各ライセンス、再配布時の表示義務
+- README.md: 上記2文書への案内
+
+本ファイルと NOTICE の間で矛盾がある場合は、第三者構成要素に
+ついては NOTICE と各第三者のライセンス条件を優先してください。
+
+----------------------------------------------------------------------
+1. 本体スクリプトと設定 — MIT License
+----------------------------------------------------------------------
+
+Copyright (c) 2026 Tiny Ubuntu contributors
+
+SPDX-License-Identifier: MIT
+
+次に挙げる、本リポジトリで作成されたものに適用します。
+
+- ビルド・検証スクリプト:
+  usb/build.sh、usb/verify.sh
+  iso/build-iso.sh、iso/verify-iso.sh、iso/boot-test-iso.py
+- イメージ内設定とスクリプト:
+  usb/config/ 配下、iso/config/ 配下
+  (initramfs の init、GRUB 設定、systemd unit、LightDM / Openbox /
+  NetworkManager / SSH の設定、tiny-browser、tiny-install-browser、
+  install-to-disk.sh、hooks/customize-in-chroot.sh、
+  pe-verify.py、audit-shim.c を含みます)
+- 上記のうち第三者が権利を持つ部分はこのライセンスの対象外です。
+  詳細は NOTICE を参照してください。
+
+MIT License の全文は次のとおりです。
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------
+2. ドキュメント — Creative Commons Attribution 4.0 International
+----------------------------------------------------------------------
+
+SPDX-License-Identifier: CC-BY-4.0
+
+次に挙げる、本リポジトリで作成された文書に適用します。
+
+- README.md (ワークスペース直下)
+- docs/KNOWLEDGE.md
+- usb/README.md、usb/VERIFICATION.md
+- iso/config/README-ISO.txt (ISO イメージ内に収録されます)
+
+ライセンスの正式な法文は Creative Commons のサイトで確認でき
+ます: https://creativecommons.org/licenses/by/4.0/
+
+要約すると、表示 (出典の明示) を行う限り、複製、再配布、改変、
+商用利用が認められます。保証はなく、権利者の商標その他の権利は
+このライセンスでは許諾されません。
+
+----------------------------------------------------------------------
+3. 事実データ
+----------------------------------------------------------------------
+
+usb/PACKAGES.txt は収録パッケージ名と版数の事実の一覧です。
+この一覧自体は第2項のドキュメントと同じ条件で扱いますが、
+一覧に記載された各パッケージ自体の権利は第3者ライセンスに
+従い、このライセンスで許諾されるものではありません。
+
+----------------------------------------------------------------------
+4. 第三者構成要素
+----------------------------------------------------------------------
+
+Ubuntu パッケージ、署名済み shim / GRUB、カーネル、ファーム
+ウェア、フォント、アイコン、Tailscale、Chromium snap など、
+第三者が権利を持つ構成要素はこのファイルの対象外です。
+再配布の可否と必要な表示は NOTICE にまとめています。

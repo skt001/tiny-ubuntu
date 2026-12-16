@@ -1,0 +1,109 @@
+[2026-12-14 12:24:47 JST] 作業開始: ~/tiny-ubuntu に成果物フォルダ tiny-ubuntu/ を作成
+[2026-12-14 12:24:47 JST] 前提確認: Ubuntu 26.04(resolute) WSL2、sudo不可(no_new_privs)のためunprivileged(unshare user ns + .deb抽出)でビルドする
+[2026-12-14 12:24:47 JST] 設計決定: UEFI起動(raw .img, GPT+ESP FAT32)でlive起動する最小Ubuntu。デスクトップはOpenbox自動ログイン、表示はChromiumとxterm consoleのみ
+[2026-12-14 12:27:05 JST] 設定一式を作成: build.sh verify.sh config/(grub, initramfs-init, openbox, lightdm, tiny-browser, firstboot, ssh, hooks, install-to-disk)
+[2026-12-14 12:28:35 JST] ホストツール抽出OK(grub-mkimage/mkfs.vfat/mtools/mmdebstrap)、GRUBモジュール名はloopback/squash4と判明し修正済み
+[2026-12-14 12:29:37 JST] rootfsビルド開始: mmdebstrap resolute minbase (WITH_FIRMWARE=0で実行、firmwareは初回起動時にnetwork取得する設定に変更。build.sh既定は1)
+[2026-12-14 12:30:58 JST] 注意: newuidmap無しのためmmdebstrapはprootモードで実行。実効速度10MB/sを確認
+[2026-12-14 12:47:46 JST] mmdebstrap経路は全モード失敗(unshare=newuidmap無し/chrootless=所有権/fakechroot=tar所有権/proot=ptrace不可)のためdebootstrap+fakechroot方式に変更
+[2026-12-14 17:21:13 JST] 再開: wip.txt全て読了。前回は mmdebstrap全失敗→debootstrap+fakechroot方式へ切替直後、取得をバックグラウンドに投げて未完。設定一式(build.sh/verify.sh/config)は完了済みのため作り直さない。ホストツール抽出先は残っていないため再取得する
+[2026-12-14 17:33:42 JST] 障害判明: fakechroot配下でtar/chownがEINVAL失敗。原因はlibfakerootの実chown試行がEINVALを伝播すること。FAKEROOTDONTTRYCHOWN=1+TAR_OPTIONS=--no-same-ownerで回避可能と確認。build.shにCACHE_DIR対応と該当env設定、pseudo所有権(基底dir漏れ/journal)、zstdモジュール展開、firstbootのlightdm順序、initのmount移動を反映
+[2026-12-14 17:35:38 JST] 事前取得開始: resoluteのみのapt stateでrequired 77件+PKGS一式の閉包を計算し440 deb/1071MiBを並列16本で取得する(debootstrapの--cache-dir用。逐次wgetは遅延が大きく数十分かかる見積もり)
+[2026-12-14 17:43:02 JST] 事前取得完了: 440 debを並列取得し全件サイズ一致。WITH_FIRMWARE=0 CACHE_DIR=.work/debcache でbuild.sh本実行を開始(フォアグラウンド)
+[2026-12-14 17:45:21 JST] 初回build失敗: foreign展開は成功したがsecond-stageのldconfigがfakechrootの/etc除外でhost /etcへ書こうとしてEROFS。FAKECHROOT_EXCLUDE_PATH=/nonexistent で手動再試行して検証する
+[2026-12-14 17:49:05 JST] ldconfig対策をbuild.shへ反映(FAKECHROOT_CMD_SUBST+ラッパー、/etcを除外から外す)。half-configuredなrootfsを破棄しクリーンビルド再実行
+[2026-12-14 17:57:52 JST] 真因判明: dpkgは ldconfig -r / で呼ぶためラッパー素通りでhost /etc書込失敗。ラッパーで-r値をhost rootfsパスへ書換えるよう修正しlibc-bin configure成功を確認。rootfs破棄してbuild.shクリーン再実行
+[2026-12-14 18:04:30 JST] base失敗の真因2件を修正: (1) dbus-user-session未投入でsnapd/dconfのsession-bus virtual未解決 (2) /run除外でadduserロック失敗。PKGSへ追加+EXCLUDEから/run除去。クリーンビルド再実行
+[2026-12-14 18:13:19 JST] base失敗の真因3: groupadd等がNETLINK_AUDITソケットEPERMでabort。config/audit-shim.cによる回避をbuild.shへ組み込み検証済み(groupadd/useradd成功)。クリーンビルド再実行
+[2026-12-14 18:39:41 JST] customizeのaptがproxy select(EINPROGRESS)で停滞したため終了。tailscale一式(7deb/41.7MB)をホスト側で先行取得し、rootfsへstageしてローカルdebから導入する方式へ変更(通常ビルドは従来どおりネットワークapt)
+[2026-12-14 18:42:13 JST] customize完了(448 packages)。mksquashfsの-pseudo-fileは無効オプションで失敗、正しくは-pf。修正して再実行(squashfsから)
+[2026-12-14 18:49:26 JST] BUILD_EXIT:0 イメージ完成 tiny-ubuntu.img 1478492160 bytes sha256=e08168e7836b00670d6adabfbc3a168698948c69ab15bd75cb56fb74b90cde08。verify.sh実行
+[2026-12-14 18:54:19 JST] 検証で重大缺陷2件発見し修正: (1)pseudo所有権が0件(先頭スラッシュ不一致+type文字欠落)で全root所有 (2)systemd wantsリンクがビルドホスト絶対パス漏洩で起動時に切断。生成器修正+リンク修復をbuild.shへ追加し再ビルド(前回verifyは32/32合格だが上記はverify範囲外だった)
+[2026-12-14 21:11:09 JST] 再々開: wip全読了。19:00再ビルド済み(tiny-ubuntu.img 1478492160 bytes, sha256=d43f6d7b...)を確認。通常どおり検証と仕上げへ進む
+[2026-12-14 21:11:09 JST] verify.sh(所有権/リンク漏洩チェック追加済み)を再ビルド後イメージへフォアグラウンド実行する
+[2026-12-14 21:16:16 JST] verify.sh再実行: 40 passed, 0 failed(sha256一致/GPT EF00/ESP一式/EFI形式/init・busybox/必須ファイル/SSH鍵なし/service有効×4/display-manager/漏洩なし/所有権2件/autologin/PACKAGES×8/secret scan)。ログ tiny-ubuntu/.work/verify2.log
+[2026-12-14 21:16:16 JST] 追加機械確認: pseudo10件の所有権実値・build-host漏洩0件・wantsリンク先・sudoers/passwd等root所有・ESP内grub.cfgとconfig同一 を確認。done.txtを作成して完了
+[2026-12-14 22:15:41 JST] レビュー開始: 経路・成果物一覧確認済み。前回wip読了(build経緯・verify 40/40)。done.txtはワークスペース直下に存在せず未確認。build.sh/verify.sh/config/README/PACKAGES/イメージを精読し、実イメージからも検証する。コード修正・コミットなし。
+[2026-12-14 22:18:06 JST] レビュー精読: build.sh(472行)/verify.sh(201行)/README(217行)/PACKAGES(448件)/config全13ファイルを読み終えた。次に実イメージ検証(ESP・squashfs・initrd・カーネル設定・所有権・署名)を行う。
+[2026-12-14 22:21:57 JST] 実イメージ確認進捗: GPT正常・ESP内ファイルとconfig一致・initrd内init一致・カーネル設定でloop/squashfs/fatは組込み(/y)判明・busybox mount --move実測OK・BOOTX64.EFI未署名(PE security dir=0)確認・所有権例外は10件のみでapt/dbus等がroot:root・PACKAGES.txtとsquashfs内dpkg statusは448件完全一致・linux-firmware 677MiB含む(with_firmware=0でもlinux-image-genericのDependsで混入)・sshはsshd-keygen.service(ConditionFirstBoot)に依存する構造。残りはfsckとverify再実行。
+[2026-12-14 22:23:10 JST] verify再実行完了(正規cwd 40/40 PASS再現、誤cwdでは32件でRC=0・秘密スキャンが空振りPASSすることを実測)。initのデバイスglobはnvme/mmcblk/xvdパーティションを対象外、initrd busyboxにblkid appletなし(実行127)を確認。
+[2026-12-14 22:24:09 JST] レビュー実施完了。review.mdを作成する(根拠・影響・確認方法付き、未確認事項は分離)。コード修正・コミットなし。
+[2026-12-14 22:25:41 JST] レビュー完了: review.md(430行、R1-R15+問題なし確認点+未確認U1-U7)を作成し、done.txtに最終報告を書いた。成果物は無変更(mtime一致を確認)、コミット・プッシュなし。
+[2026-12-14 23:21:25 JST] レビュー指摘R1-R15修正開始: 全ファイル精読完了。修正方針策定中
+[2026-12-14 23:23:06 JST] 調査完了: ssh.serviceはsshd -tのみ(鍵生成なし)、statoverrideはdbus helperのみ、signed shim/grub入手・署名確認済み。unsquashfs -llnで数値所有権確認可能
+[2026-12-14 23:26:39 JST] verify.sh書き直し中: cwd非依存・必須ツール欠落はFAIL・署名/内容一致/数値所有権チェック追加
+[2026-12-14 23:28:34 JST] README修正完了(R1,R2,R4,R12,R13,R14)。再ビルド前確認へ
+[2026-12-14 23:29:02 JST] 再ビルド開始: build.sh実行(フォアグラウンド、rootfs指紋採用・署名済みEFI・customize再適用)
+[2026-12-14 23:35:08 JST] 再ビルド成功: sha256はbuild6.log参照、pseudo 18件、squashfs 1096MiB
+[2026-12-14 23:36:06 JST] verify失敗19件の原因判明: 同一抽出先への2回目unsquashfsが失敗。1回抽出に統合して再検証する
+[2026-12-14 23:36:23 JST] verify.sh修正後: 95 passed 0 failed。誤cwd実行とツール欠落時の失敗を確認する
+[2026-12-14 23:36:47 JST] 誤cwd実行でも95/95、ツール欠落時はexit 1でFAILを記録することを確認
+[2026-12-14 23:37:40 JST] 最終報告をdone.txtに作成(R1-R15の対応と未確認事項を明記)。コミット・プッシュなしで完了
+[2026-12-15 00:02:14 JST] レビュー再開: 前回R1-R15修正後の現行成果物を精査する。コード修正・コミットなし、指摘のみ。review.mdへ書く。
+[2026-12-15 00:04 JST以降(時計不明・bash環境障害のため)] 精読完了と実イメージ確認の一部を実施: GPT sgdisk -v問題なし、ESP fsck.vfat rc=0、BOOTX64.EFI/grubx64.efiの署名証明書発行者(Microsoft UEFI CA 2011経由shim/Canonical署名GRUB)と来源ハッシュ一致を実測。sha256側ファイル一致も確認
+[2026-12-15 00:04 JST以降(時計不明)] bash実行環境がサンドボックスのマウント競合で障害となり以降コマンド実行不可。verify.sh再実行とsquashfs全件の独立再監査は未実施としてreview.mdの未確認事項に分離。読み取り系ツールでrootfs・カーネル設定・dpkg status・pseudo.txt等の静的突合を継続
+[2026-12-15 00:04 JST以降(時計不明)] review.md作成完了(N1重大1件、N2-N7中程度、N8-N12軽微、前回R1-R15対応状況、問題なし確認点、未確認U1-U9)。成果物tiny-ubuntu/は無変更。コミット・プッシュなし
+[2026-12-15 00:04:09 JST] 精読完了(現行build.sh651行/verify.sh521行/README270行/config一式)。次に実イメージの独立検証(signature/fat/gpt/所有権/plist)を行う。
+[2026-12-15 00:19:49 JST] N1-N12修正セッション開始: review.md精読済み。全ファイル再確認後に修正・再ビルド・verify再実行・squashfs独立再監査を実施する
+[2026-12-15 JST以降(時計不明・bash障害)] 全ファイル精読完了。シェル実行環境がサンドボックスのマウント競合で障害となりコマンド実行不可となったため、編集ツールのみで修正を継続する。再ビルドとverify再実行はシェル復旧後に実施し、復旧しなければ未実施として正直に記録する
+[2026-12-15 JST以降(時計不明・bash障害)] N1-N12のコード修正を実装完了: install-to-diskのchroot内署名付きgrub-installとフォールバック、パスワードecho復元とumount検査、loop/nbd対応、対象向けコンソールのみautostart/menu。build.shのsudo判定、ldconfigラッパー再作成と指紋、署名発行者検証、pseudoモード、ESP補助ファイル必須化、ISO単一コピー化とOUT_ISO、Statusフィルタ。verify.shの発行者検査、GPT/FAT検査、所有権とリンク解決、秘密スキャン拡張、xz_decロード検査、タイプミス修正、ISO検査。initのxz_decロード、grub.cfgの死にパラメータ除去、firstbootのDISPLAYガード、READMEとVERIFICATION.md参照の是正
+[2026-12-15 JST以降(時計不明・bash障害)] シェル復旧の再試行も失敗しコマンド実行不可のままであることを確認。/tmpはセッション開始時点でtmpfs満杯(前回残骸のesp-check.img等。他人のファイルのため削除せず)。正確な再ビルド手順をVERIFICATION.mdとdone.txtに明記した
+[2026-12-15 JST以降(時計不明・bash障害)] 最終報告done.txtを作成完了。N1からN12はすべてコード修正済み。再ビルド、verify再実行、squashfs独立再監査、実機起動確認はシェル障害と環境制約のため未実施であることを正直に明記。コミット・プッシュなし。秘密情報は成果物に追加なし。表示問題文字の新規混入なしを確認
+[2026-12-15 07:54:42 JST] 再開: wip全読了。前回N1-N12コード修正まで完了、再ビルド/verify/squashfs再監査がシェル障害で未実施。本セッションでシェル復旧を確認し再実施する。/tmp満杯への対処とビルド手順を確認中
+[2026-12-15 07:57:25 JST] /tmp満杯でサンドボックスhelper起動失敗を確認。前回tiny-ubuntuレビュー残骸の再生成可能な一時コピー /tmp/esp-check.img(1.4G) と /tmp/sq/filesystem.squashfs(823M, 共にDec15 00:04)を削除して復旧する。他セッションの/tmpファイルは削除しない
+[2026-12-15 07:58:13 JST] /tmp復旧完了(残骸2件削除で2.2G空き)。ホストツール(.work/hosttools)と署名バイナリ(.work/signed-extract)の所在と動作を確認。旧イメージを.workへ退避し、TMPDIRを.work/tmpへ向けて再ビルド開始
+[2026-12-15 07:59:20 JST] 再ビルド1回目失敗: 署名者検査でshim不一致。原因はPE Security directoryのWIN_CERTIFICATE 8バイトヘッダを除去せずopensslへ渡していたこと(N1-N12修正の未検証バグ)。build.shとverify.shの抽出を修正し再実行する
+[2026-12-15 07:59:56 JST] 再ビルド2回目失敗: fakechroot preload library not found。抽出ツールのlibfakechroot.so($HT/usr/lib/x86_64-linux-gnu/fakechroot)へLD_LIBRARY_PATHを設定して再実行する
+[2026-12-15 08:10:24 JST] 再ビルド成功: BUILD_EXIT:0 tiny-ubuntu.img 1478492160 bytes sha256=8b596618c127cf874c21e743b9fdae03213a12c7076a87742468b25db3b31913 (453 packages, squashfs 1102.91MiB)。verify.sh実行
+[2026-12-15 08:11:08 JST] verify1回目: 116 passed 2 failed (authorized_keys存在, dangling wantsリンク6件)。実在か誤検出かを切り分ける
+[2026-12-15 08:11:44 JST] verify失敗2件は誤検出と確認: authorized_keysはman page authorized_keys.5.gzのみ、danglingは/lib->usr/libを辿らないため。verify.shを修正し再実行する(イメージ再ビルド不要)
+[2026-12-15 08:12:24 JST] verify再実行: 118 passed 0 failed VERIFY_EXIT:0。誤cwd実行でも合格するか確認する
+[2026-12-15 08:13:46 JST] verify追加確認: 誤cwdでも118/118 exit0、ツール欠落(mdir/mcopy/cpio/fsck.vfat無し)では17 FAILでexit1(無言合格なし)。squashfs独立再監査を開始する(最終imgから直接抽出)
+[2026-12-15 08:15:15 JST] 独立監査スクリプトの解析を修正(unsquashfs -llnはuid/gidを0/0形式で出力)。監査を再実行する
+[2026-12-15 08:16:24 JST] squashfs独立監査: 所有権pseudo18件完全一致/例外外非root0件/設定バイト一致/453package一致/秘密なし。全4895リンク中58切れ=procfs5+locale46+stock doc/man/font5+boot/initrd2、systemd系0件で分類完了。VERIFICATION.mdを新しいshaと検証結果へ更新
+[2026-12-15 08:16:50 JST] 最終報告done.txtを作成完了。再ビルド成功/verify118-118/squashfs独立監査完了(切れリンク58件はstock分類0重大)。コミット・プッシュなし。秘密情報は成果物に追加なし
+[2026-12-15 08:18:34 JST] レビュー再開(第3回): 前回R1-R15・N1-N12修正後の現行成果物を精査。コード修正・コミットなし、指摘のみ。review.mdへ書く
+[2026-12-15 08:18:39 JST] 精読開始: 前回review.md全読了。現行build.sh/verify.sh/README/config/PACKAGES/VERIFICATIONと実イメージを独立確認する
+[2026-12-15 08:19:02 JST] 精読完了(build817/verify819/README295/config全件)。実イメージ検証に入る: verify再実行・ESP署名・GPT/FAT・squashfs所有権・PACKAGES突合
+[2026-12-15 08:19:39 JST] verify再実行: ホストツール抽出先(.work/hosttools)をPATHに追加して正規cwdで実行(素のPATHではmdir等欠落で17 FAIL/exit1を確認済み)
+[2026-12-15 08:22:30 JST] verify再現完了: 素PATHでは17FAIL/exit1、hosttools PATHで118/118 exit0。次に独立監査(署名・GPT/FAT・squashfs所有権/リンク・PACKAGES・initrd詳細)
+[2026-12-15 08:24:25 JST] 独立監査: dualsigned shimは先頭証明書がCanonicalでbuild/verifyの先頭のみ抽出ではMS判定に失敗する構造を実測。squashfsを最終イメージから直接抽出して監査する
+[2026-12-15 08:26:11 JST] 独立監査途中: pseudo18件完全一致/非root例外外0件/切れリンク58件systemd系0件/PACKAGES453件独立パーサ一致/カーネルESP-squashfs同一/initrdモジュール3件。残りverify用作戦確認(wrongcwd・署名検査の限界・ISO構文)
+[2026-12-15 08:27:24 JST] 署名検査の限界を実測: dualsignedはbuild検査で拒否(rc1)、移植署名nxは検査合格だがosslsigncodeでdigest不一致。自己署名CN偽装もregex一致
+[2026-12-15 08:28:11 JST] ISO経路を実測: build.sh式(絶対パス-e)はxorriso FAILUREでISO生成不可、-e /esp.img式は成功を対照確認
+[2026-12-15 08:28:52 JST] 残監査: 指紋再計算・.work/esp.imgとESP実物の一致・installer細部(efivars/fstabなしをgrep確認)
+[2026-12-15 08:29:40 JST] 重大疑い: USB_STORAGE/NVME/MMC_BLOCKが=mなのにinitrd同梱モジュールはoverlay/nlsのみ。裏付け確認中
+[2026-12-15 08:30:26 JST] 重大確認完了: initrd同梱はoverlay/nlsのみでUSB/NVMe/eMMC/AHCIドライバ不在(依存チェーン含む)。レビュー執筆に入る
+[2026-12-15 08:33:01 JST] レビュー実施完了: review.md作成(S1重大1件/M1-M6中程度/L1-L7軽微/問題なし確認点/未確認U1-U6)。一時抽出物を削除し成果物sha無変更を確認。コミット・プッシュなし
+[2026-12-15 09:08:13 JST] S1/M1-M6/L1-L7修正開始: review.md全読了。カーネルCONFIGとmodules.depを確認中
+[2026-12-15 09:12:45 JST] pe-verify.py: 実バイナリ全件OK。移植署名・自己署名の反証実験に進む
+[2026-12-15 09:13:50 JST] M1反証実験: 移植署名はdigest不一致で拒否(osslsigncodeと一致)。自己署名名前偽装も拒否を確認
+[2026-12-15 09:18:35 JST] M4新検査: 正順OK、xz除去/逆順/ahci欠落はFAILすることを模擬データで確認
+[2026-12-15 09:19:38 JST] 全コード修正が揃った(残: VERIFICATION.mdはビルド後に更新)。旧preN12イメージを削除し現行imgを退避して再ビルド開始
+[2026-12-15 09:26:09 JST] build8失敗: customizeのlightdm検査が誤り(display-manager alias形式)。修正しsidecar相対名化も入れて再ビルド
+[2026-12-15 09:32:25 JST] build9成功 sha256=b5a381a725c323995fcde9e0804eb453bdbfd5698dae5b21af80fb3e81ccf6dc。verify.sh実行
+[2026-12-15 09:34:47 JST] verify8: 123 passed 0 failed。誤cwd/ツール欠落を確認
+[2026-12-15 09:35:32 JST] 誤cwd123/123、ツール欠落は18FAIL/exit1を確認。PRODUCE_ISO=1でISO生成を検証
+[2026-12-15 09:36:35 JST] build10失敗: 再利用rootfsでsudoers.d/live(0440)上書き不可。customizeにrm -fを追加し再実行
+[2026-12-15 09:42:33 JST] build11 ISO生成成功。OUT_ISO付きでverify実行
+[2026-12-15 09:44:09 JST] ISO検証126/126完了。ISO成果物を除去し最終imgでclean verify実行
+[2026-12-15 09:46:02 JST] 最終報告done.txtを作成完了。全指摘(S1,M1-M6,L1-L7)対応・再ビルド・verify123/123(ISO込み126/126)・実機未確認を明記。コミット・プッシュなし
+[2026-12-15 09:50:32 JST] レビュー再開（第4回）: 前回S1・M1-M6・L1-L7修正後の現行成果物を独立精査。コード修正・コミットなし、指摘のみ。review.mdへ書く
+[2026-12-15 09:51:11 JST] 精読完了（build941/verify1038/README327/config全件/pe-verify421）。次に実イメージ独立監査と反証実験を行う
+[2026-12-15 09:57:42 JST] 独立監査完了: 署名反証・ISO反証・verify三態・指紋再計算を実施。review.md執筆に入る
+[2026-12-15 09:59:37 JST] レビュー実施完了: review.md作成（F1・F2中程度、F3からF7軽微、重大なし、問題なし確認点、未確認U1からU5）。一時抽出物を削除し成果物sha無変更を確認。コミット・プッシュなし
+[2026-12-15 10:20:21 JST] F1からF7修正セッション開始: wip.txtとreview.md（第4回）精読済み。done.txtはワークスペース直下に存在しないため新規作成する。build.sh/verify.sh/config/README/VERIFICATIONを精読しF1方針を決める
+[2026-12-15 10:22:26 JST] 精読完了。F1方針決定: ISO起動可能化ではなくISO生成経路の除去を選ぶ（理由: この環境にqemu-system-x86_64と/dev/kvmが無くISO起動を実測できず、initへのsr/iso9660/esp.img loop経路追加は未検証のまま「起動可能」と主張することになるため。CONFIG_ISO9660_FS=mも同梱追加が必要）。F2はverifyのISO検査を残してUEFIプラットフォーム＋esp.img対応付け必須に強化し、BIOSのみISOをFAILにする。F3はアンカー環境変数上書きをpe-verify.pyから除去。F4は.bashrc/.bash_logout所有権検査追加と文書是正。F5はインストーラenable後検証。F6はpartprobe条件付き＋partx代替。F7は検証後に.workを成果物外へ移動
+[2026-12-15 10:24:51 JST] コード修正を実施: pe-verify.pyアンカー環境変数除去を偽装署名で反証実験（環境変数なし/あり共にrc1、正規shimはbogus環境変数でもrc0）。build.shのISO生成除去とPRODUCE_ISO=1即時拒否、verify.shのUEFI El Torito＋esp.img対応付け検査（ダミーUEFIでPASS/BIOSでFAILを確認）、所有権検査に.bashrc/.bash_logout追加、インストーラenable後検証とpartx代替を実装。README修正済み。次に再ビルド
+[2026-12-15 10:25:13 JST] 再ビルド開始: 旧イメージ(sha256=48a49aff...)を退避し、ホストツール抽出先(.work/hosttools)と署名済みバイナリ(.work/signed-extract)、CACHE_DIR=.work/debcache、TMPDIR=.work/tmpで./build.shをフォアグラウンド実行
+[2026-12-15 10:31:05 JST] 再ビルド成功: BUILD_EXIT:0 tiny-ubuntu.img 1478492160 bytes sha256=7de311596069dcc1ffb979682cc223556c5c927dde6a349db6bcbfe9202754c8。verify.shを実行する
+[2026-12-15 10:31:47 JST] verify再実行: 127 passed 0 failed VERIFY_EXIT:0（前回123件から所有権2件・インストーラ2件を追加）。誤cwd＋アンカー環境変数設定での実行を確認する
+[2026-12-15 10:33:58 JST] 追加確認完了: 誤cwd＋アンカー環境変数でも127/127（警告表示）。BIOSのみISOでは129 passed/2 failedで終了コード1、UEFIダミーISOでは131/131。ツール欠落（sgdiskあり・mdir/mcopy/cpio/fsck.vfatなし）では14 passed/17 failedで終了コード1。独立監査でもpseudo18件一致・非root例外外0件・切れリンク58件（systemd系0件）を確認。実験用一時領域と偽装署名実験の鍵を削除し、.workを成果物外へ移動する
+[2026-12-15 10:35:11 JST] .workをtiny-ubuntu-workdataへ移動済み。移動後の最終verifyも127 passed/0 failed。done.txtを作成完了（F1はISO生成除去を選択、F2からF7も修正済みと明記。実機・VM起動は未確認として正直に記載）。禁止括弧（U+3010/U+3011）の混入なしを確認。コミット・プッシュなし
+[2026-12-15 10:50:00 JST] レビュー開始（第5回）: 前回F1-F7修正後の現行成果物を独立精査。コード修正・コミットなし、指摘のみ。review.mdへ書く。character-lists.mdはこのマシンに無いため報告文ではU+3010とU+3011を使わず「」と（）を使う
+[2026-12-15 10:50:19 JST] 精読完了（build952/verify1111/README365/config全件/pe-verify）。次に実イメージ独立監査と反証実験を行う
+[2026-12-15 10:58:41 JST] 独立監査完了: GPT/ESP/fsck・署名反証（改ざん拒否・環境変数無効）・squashfs所有権と切れリンク58件分類・PACKAGES453一致・initrd19モジュールとvermagic・verify三条件（127/127・誤cwd127/127・ツール欠落17FAIL）・ISO守り（BIOS拒否/UEFI131）・指紋再計算一致。残りは秘密スキャンと静的確認で、次にreview.md執筆に入る
+[2026-12-15 10:59:26 JST] review.md執筆に入る。重大なし見込み、軽微のみの予定を最終確認中（verify内のvermagic・実行ビット検査の有無をgrepで確定する）
+[2026-12-15 11:01:14 JST] レビュー実施完了: review.md作成（重大なし・中程度なし・軽微G1からG8、前回F1からF7対応状況、問題なし確認点、未確認U1からU5）。一時抽出物を削除し成果物sha無変更を確認。done.txtを作成。コミット・プッシュなし
+[2026-12-15 11:23:28 JST] G5修正開始: review.md第5回G5のみ。README検証ツールをverify.sh要求12件+条件付きxorrisoに合わせ、ファイル構成の.work/表記を除去。再ビルド・verifyは実施せずイメージには触れない
+[2026-12-15 11:23:54 JST] G5修正完了: README検証ツール記載をverify.sh要求12件（sgdisk/mdir/mcopy/file/sha256sum/python3/unsquashfs/zcat/cpio/cmp/openssl/fsck.vfat）とUbuntuパッケージ対応に是正し、ISO検査時条件付きxorrisoを追記。ファイル構成から.work/行を除去し作業領域は成果物外である旨を明記。再ビルド・verifyは指示どおり実施せず、イメージsha256は不変（7de31159...2754c8）を確認。コミット・プッシュなし

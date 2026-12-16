@@ -1,0 +1,26 @@
+#!/bin/sh
+# Tiny Ubuntu Openbox autostart (/etc/xdg/openbox/autostart).
+# The desktop shows exactly two windows: Chromium and a console.
+# There is intentionally no panel, file manager or settings app.
+
+# Keep /usr/local/bin on PATH for the session and the console
+# started below (tiny-install-to-disk & friends by bare name,
+# without a full path). Guarded: no-op when already present.
+case ":${PATH:-}:" in
+    *:/usr/local/bin:*) ;;
+    *) export PATH="/usr/local/bin${PATH:+:$PATH}" ;;
+esac
+case ":${PATH:-}:" in
+    *:/usr/local/sbin:*) ;;
+    *) export PATH="/usr/local/sbin${PATH:+:$PATH}" ;;
+esac
+
+# Plain dark background (xsetroot ships with xorg-xserver-utils).
+command -v xsetroot >/dev/null 2>&1 && xsetroot -solid '#20242a' 2>/dev/null
+
+# Chromium (tiny-browser waits quietly for the background snap
+# install, then launches it; no install window is shown).
+/usr/local/bin/tiny-browser >/dev/null 2>&1 &
+
+# Console.
+xterm -T Console -e /bin/bash >/dev/null 2>&1 &

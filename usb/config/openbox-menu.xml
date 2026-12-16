@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tiny Ubuntu root menu (/etc/xdg/openbox/menu.xml).
+     Right-clicking the desktop shows only Chromium and the console,
+     plus power actions. Nothing else is installed on the desktop. -->
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="Tiny Ubuntu">
+    <item label="Chromium">
+      <action name="Execute">
+        <command>/usr/local/bin/tiny-browser</command>
+      </action>
+    </item>
+    <item label="Console">
+      <action name="Execute">
+        <command>xterm -T Console -e /bin/bash</command>
+      </action>
+    </item>
+    <separator />
+    <item label="UEFI Firmware Settings">
+      <action name="Execute">
+        <command>sudo systemctl reboot --firmware-setup</command>
+      </action>
+    </item>
+    <item label="Restart">
+      <action name="Execute">
+        <command>systemctl reboot</command>
+      </action>
+    </item>
+    <item label="Power Off">
+      <action name="Execute">
+        <command>systemctl poweroff</command>
+      </action>
+    </item>
+  </menu>
+</openbox_menu>

@@ -1,0 +1,30 @@
+G5修正完了（review.md 第5回 G5 のみ）
+
+変更ファイル:
+- tiny-ubuntu/README.md
+
+修正内容:
+1. 検証ツール記載（旧 README.md:313-314）を verify.sh の実態に合わせた。
+   旧文は dosfstools と openssl の2件だけだったが、verify.sh が
+   起動時に要求する12件（sgdisk、mdir、mcopy、file、sha256sum、
+   python3、unsquashfs、zcat、cpio、cmp、openssl、fsck.vfat）を
+   列挙し、Ubuntu パッケージ（gdisk、mtools、file、coreutils、
+   python3、squashfs-tools、gzip、cpio、diffutils、openssl、
+   dosfstools）への対応を付けた。ISO が存在して ISO 検査が走る
+   場合はさらに xorriso が必要（無い場合は FAIL）であることも
+   追記した。
+2. ファイル構成（旧 README.md:351）の .work/ 行を tiny-ubuntu/
+   の配下から除去した。作業領域は成果物フォルダの外
+   （../tiny-ubuntu-workdata/）にあり、成果物には含まれない旨を
+   構成直後の注記にも明記した。既定の .work/ が呼び出し元に
+   作られることと配布時に含めないことは従来の注記のまま維持した。
+
+実施していないこと（指示どおり）:
+- 再ビルドと verify.sh の実行はしていない。
+- イメージには触っていない。tiny-ubuntu.img の sha256 は
+  7de311596069dcc1ffb979682cc223556c5c927dde6a349db6bcbfe9202754c8
+  で側ファイルと一致し、不変であることを確認した。
+- G5 以外の指摘（G1からG4、G6からG8）は修正していない。
+- コミットとプッシュはしていない。
+- 認証情報や秘密鍵は成果物に入れていない（変更は README の
+  文書のみ）。

@@ -1,0 +1,314 @@
+Tiny Ubuntu — NOTICE (権利表示と第三者ライセンスのまとめ)
+============================================================
+
+作成日: 2026-12-15
+対象: このリポジトリ (以下「本リポジトリ」) と、本リポジトリから
+作られる成果物イメージ usb/tiny-ubuntu.img、iso/tiny-ubuntu.iso
+
+本リポジトリ自体のスクリプトとドキュメントのライセンスは
+LICENSE を参照してください。このファイルは、第三者が権利を
+持つ構成要素、そのライセンス、再配布の可否、必要な表示を
+まとめたものです。第3者のライセンス原文と著作権表示は、
+各配布物に含まれる /usr/share/doc/<パッケージ名>/copyright と
+/usr/share/common-licenses/ が正本です。このファイルはその
+索引と、公開時に見落としやすい注意点をまとめたもので、
+第3者のライセンスを置き換えたり緩和したりしません。
+
+----------------------------------------------------------------------
+1. 構成の概要
+----------------------------------------------------------------------
+
+- リポジトリ (ソース): ビルド・検証スクリプトと設定ファイル。
+  バイナリの同梱はありません (第3項参照)。
+- USB 版イメージ (usb/tiny-ubuntu.img): GPT + FAT32 ESP と
+  squashfs のライブルートファイルシステムの複合成果物です。
+- ISO 版イメージ (iso/tiny-ubuntu.iso): 上記の ESP と
+  squashfs を El Torito / ISO9660 形式で収録した複合成果物です。
+
+イメージはこのリポジトリには含まれません (各 .img / .iso と
+.sha256 側ファイルは .gitignore で除外しています)。
+イメージを別途配布する場合は、この NOTICE と各パッケージの
+copyright ファイル群を配布物に含めるか、同梱先を明示して
+ください。GPL 系のバイナリを含むため、対応するソースの
+入手方法 (第6項) の提示も必要です。
+
+既存の公開済みイメージ (2026-12-15 再生成版) は、この NOTICE
+が存在する前にビルドされたもので、イメージ内部の squashfs には
+本ファイルと LICENSE は収録されていません (イメージ内の
+パッケージ copyright 群は従来どおり収録されています)。
+次回再ビルド時に LICENSE と NOTICE をイメージ内にも収録する
+ことを推奨しますが、本ファイル作成時点では未実施です。
+
+----------------------------------------------------------------------
+2. 本リポジトリで作成されたもの (第3者ライセンスの対象外)
+----------------------------------------------------------------------
+
+- スクリプト: usb/build.sh、usb/verify.sh、iso/build-iso.sh、
+  iso/verify-iso.sh、iso/boot-test-iso.py
+- イメージ内設定: usb/config/、iso/config/ 配下の init、GRUB
+  設定、systemd unit、LightDM / Openbox / NetworkManager / SSH
+  設定、tiny-browser、tiny-install-browser、install-to-disk.sh、
+  hooks/customize-in-chroot.sh、pe-verify.py、audit-shim.c
+- ドキュメント: README.md、docs/KNOWLEDGE.md、usb/README.md、
+  usb/VERIFICATION.md、iso/config/README-ISO.txt
+
+ライセンスは LICENSE のとおりです (スクリプトと設定は MIT、
+ドキュメントは CC BY 4.0)。
+
+ただし設定ファイルには、仕様どおりに書くための定型的な断片
+(GRUB の menuentry、systemd の unit 記述、Openbox の menu XML
+の枠組み、sshd / LightDM のディレクティブ名など) が含まれます。
+これらは各ソフトウェアの仕様に従って書かれた機能的な設定で、
+そのソフトウェア自体の権利とは別に扱います。個別の由来が
+分かるものは第4項に挙げます。
+
+----------------------------------------------------------------------
+3. ISO ビルド用ツール (もとは同梱されていたバイナリ)
+----------------------------------------------------------------------
+
+以前は iso/tools/ に Ubuntu の .deb から展開した実行ファイルと
+ライブラリが同梱されていました。これらは剥奪 (stripped) 済みの
+バイナリだけで、ライセンス本文と著作権ファイルが添付されて
+いなかったため、このまま公開リポジトリに載せることはしません。
+現在は .gitignore で除外し、代わりにホストの apt パッケージから
+取得する運用にしています (iso/tools/README.md 参照)。
+ビルド・検証スクリプトは、システムのツールがあればそれを、
+ローカルに展開したコピーがあればそれを優先して使います。
+
+対象バイナリと出典 (いずれも Ubuntu の .deb を展開したもの。
+展開元の版数は取得時点で確認したものです):
+
+- xorriso (iso/tools/xorriso/bin/xorriso、xorrisofs はその
+  シンボリックリンク)
+  Ubuntu パッケージ xorriso 1:1.5.6-1.1ubuntu4
+  上流 libisoburn (libburnia project)。
+  Debian copyright では主に GPL-2+ とされています。
+  なおバイナリ自身の --version 出力は、libreadline のライセンス
+  のため GPL バージョン3以降と表示します。最終的な条件は
+  取得したパッケージの copyright ファイルで確認してください。
+- libburn (libburn.so.4.109.0): パッケージ libburn4t64
+  1.5.6-1.2build1、GPL-2+
+- libisofs (libisofs.so.6.92.0): パッケージ libisofs6t64
+  1.5.6.pl01-1.1ubuntu3、GPL-2+
+- libisoburn (libisoburn.so.1.113.0): パッケージ libisoburn1t64
+  1:1.5.6-1.1ubuntu4、GPL-2+
+- mtools (mtools 本体と mattrib / mcopy / mdir / mformat /
+  mtype のシンボリックリンク): パッケージ mtools 4.0.49-1、
+  GPL-3 (同梱されなかったマニュアル類は GFDL-1.1)
+  Copyright (c) 1994-2018 Alain Knaff ほか (copyright ファイル参照)
+- cpio: パッケージ cpio 2.15+dfsg-2.1ubuntu0.1、GPL-3+
+  Copyright (C) 1984-2019 Free Software Foundation, Inc.
+- mkfs.fat / fsck.fat: パッケージ dosfstools 4.2-1.2build1、
+  GPL-3+ (src/blkdev 部分はパブリックドメイン)
+
+取得方法:
+
+    sudo apt-get install xorriso mtools dosfstools cpio
+
+xorriso パッケージは libburn / libisofs / libisoburn を依存
+として引きます。sudo が使えない環境では .deb を取得して
+展開する方法もあります (iso/tools/README.md 参照)。
+
+もし誰かがこれらのバイナリを再同梱する場合は、GPL の条件に
+従い、ライセンス本文、著作権表示、対応するソースの入手方法
+(apt-get source による Ubuntu ソース、または上流の配布先) を
+必ず添付してください。
+
+----------------------------------------------------------------------
+4. スクリプト中の転用・引用部分の確認結果
+----------------------------------------------------------------------
+
+公開対象のテキストファイルについて、著作権表示、ライセンス
+名、出典 URL、転用の注記を検索し、各ファイルの冒頭を確認
+しました。外部コードの写しと思われるまとまった断片は見つか
+りませんでした。個別に確認できたものは次のとおりです。
+
+- usb/config/10-globally-managed-devices.conf:
+  コメント中で、Ubuntu の network-manager パッケージが配布
+  する /usr/lib/NetworkManager/conf.d/10-globally-managed-
+  devices.conf の1行を引用し、except:type:ethernet を加えて
+  書き換えたものである旨を明記してあります。設定値そのもの
+  は NetworkManager の仕様に従う1行です。
+- usb/config/grub.cfg、iso/config/grub.cfg.iso:
+  Ubuntu の ESP 配置 (/EFI/ubuntu プレフィックス) と GRUB の
+  menuentry / insmod の作法に従った設定です。起動項目と
+  パスは本プロジェクト用に書かれています。
+- usb/config/sshd-tiny.conf、lightdm-tiny-autologin.conf、
+  tiny-firstboot.service、ssh-hostkey-dropin.conf、
+  tiny-wired-dhcp.nmconnection、openbox-menu.xml:
+  各デーモンの仕様に従ったディレクティブの組み合わせで、
+  本プロジェクト用に書かれたものです。
+- usb/config/initramfs-init、iso/config/initramfs-init.iso:
+  busybox sh で書かれた init.d 的な起動処理で、本プロジェ
+  クトの不具合調査の記録 (docs/KNOWLEDGE.md) とともに作成
+  されたものです。実行時に busybox-static (GPL-2、Ubuntu
+  パッケージ) のアプレットを使いますが、busybox 自体の
+  バイナリはリポジトリには含まれていません。
+- usb/config/pe-verify.py: Authenticode 検証を openssl
+  コマンドの出力で実装した、本プロジェクト用の検証ツール
+  です。同梱の証明書指紋は公開証明書の SHA-256 識別子であり
+  (第7項)、秘密情報ではありません。
+- usb/config/audit-shim.c、usb/config/install-to-disk.sh、
+  usb/config/hooks/customize-in-chroot.sh、usb/build.sh、
+  iso/boot-test-iso.py: 本プロジェクト用に作成されたもので、
+  実行時には debootstrap、grub-install、qemu など各ツールを
+  呼び出します (第5項)。
+
+この確認は「著作権表示や出典注記の有無」と「冒頭と構成の
+目視」によるもので、機能的な作法として共通する行までを
+逐一出典に遡ることはしていません。もし後日、元にした資料が
+判明する断片があれば、そのファイルに出典を追記してください。
+
+----------------------------------------------------------------------
+5. ビルド・検証ホストで使う第3者ツール (リポジトリに含まれない)
+----------------------------------------------------------------------
+
+次のツールはホストにインストールしたものを使うだけで、
+バイナリもソースもこのリポジトリには含めていません。各条件は
+取得したパッケージの copyright ファイルに従います。
+
+- Ubuntu / Debian パッケージとして取得するもの:
+  debootstrap、squashfs-tools (GPL-2+)、gdisk (sgdisk、
+  LGPL-2.0+)、dosfstools、mtools、cpio、xorriso 一式
+  (第3項)、file、coreutils、python3、xz-utils、zstd、wget、
+  curl、gnupg / gpgv、openssl、diffutils、gzip
+- shim と GRUB の署名済みバイナリの出どころ:
+  shim-signed、grub-efi-amd64-signed などの Ubuntu パッケージ
+  (イメージへの収録については第6項)
+- 無権限ビルドの補助 (任意): fakechroot、fakeroot、proot、
+  cc (gcc)
+- 起動テスト用 (任意): qemu-system-x86、ovmf (EDK II、
+  BSD-2-Clause-Patent ほか)。作業環境ではこれらを展開した
+  コピーが作業データの下にありましたが、配布対象からは
+  除外しています。
+
+----------------------------------------------------------------------
+6. イメージ (img / iso) に含まれる第3者構成要素
+----------------------------------------------------------------------
+
+イメージは Ubuntu minimal を debootstrap で構築し、追加の
+パッケージと設定を加えたものです。収録パッケージ名と版数は
+usb/PACKAGES.txt (454行) が一覧です。正本は
+イメージ内の /usr/share/doc/<パッケージ名>/copyright と
+/usr/share/common-licenses/ です。版数が変わったら
+PACKAGES.txt とイメージ内の一覧を合わせて更新してください。
+
+とくに公開時に注意が必要なもの:
+
+- Ubuntu 本体パッケージ群 (systemd、udev、dbus、apt、dpkg、
+  coreutils、bash、その他数百件): おおむね自由なライセンス
+  ですが、GPL / LGPL / MIT / BSD など種類は様々で、AGPL を
+  含むものもあります (例: libgs10 は AGPL-3+ と表示)。一律に
+  「すべて自由」とは言えず、各 copyright ファイルが正本です。
+- Linux カーネル (linux-image-generic 7.0.0-14.14):
+  GPL-2.0 (ソースは Ubuntu カーネルチームの配布物)
+- linux-firmware と分割パッケージ群 (linux-firmware-*):
+  ファームウェアのバイナリブロブを含みます。ファイルごとに
+  条件が異なり、再配布可のものと、表示や制限を伴うものが
+  混在します。各ファイルの条件は
+  /usr/share/doc/linux-firmware*/copyright と licenses/ に
+  従います。イメージに含めることが結論として必要だった
+  理由 (カーネルメタパッケージの必須依存) は README.md に
+  記載しています。
+- マイクロコード (intel-microcode、amd64-microcode):
+  Intel / AMD のバイナリ再配布条件 (著作権表示の再現、
+  逆コンパイル禁止など) が各 copyright ファイルにあります。
+- shim-signed (shim、BOOTX64.EFI と mmx64.efi、BOOTX64.CSV):
+  上流 shim は BSD-2-Clause (Red Hat / Intel ほか)。
+  Secure Boot の署名チェーンは Ubuntu の署名済みバイナリを
+  そのまま使うことで成り立っています。署名済みバイナリを
+  改変すると署名が無効になるため、再配布は未改変のまま
+  行ってください。
+- grub-efi-amd64-signed / grub-efi-amd64-bin (grubx64.efi):
+  GNU GRUB は GPL-3+ (署名済みバイナリは Ubuntu アーカイブ
+  から提供され、ソースは grub2 ソースパッケージから入手
+  できます)。
+- フォント: fonts-dejavu-core (Bitstream Vera ライセンス、
+  デザイン変更時はフォント名の変更などの条件あり)、
+  fonts-urw-base35 (AGPL-3.0 にフォント例外)。
+- アイコン (adwaita-icon-theme ほか): CC-BY-SA / LGPL など
+  作品ごとに条件が異なります。GNOME Project の表示など、
+  各 copyright ファイルの条件に従ってください。
+- snapd: GPL-3 (Ubuntu パッケージ)。Chromium snap 自体は
+  イメージには含まれていません (第7項)。
+- OpenSSH: OpenSSH ライセンス (BSD 系の複合条件と、派生版の
+  明示などの条件があります)。
+
+ソースの入手: GPL / LGPL / AGPL の構成要素については、
+Ubuntu アーカイブのソース (apt-get source <パッケージ> や
+Launchpad のソース配布) が対応ソースとなります。イメージを
+配布する場合は、copyright ファイル群を保持し、この入手先を
+案内してください。各パッケージの版数は PACKAGES.txt で
+特定できます。
+
+----------------------------------------------------------------------
+7. イメージに含まれるが注意が必要な外部配布物
+----------------------------------------------------------------------
+
+Tailscale (tailscale 1.106.5):
+  公式 apt リポジトリ (pkgs.tailscale.com) の .deb から
+  取得した tailscale / tailscaled バイナリがイメージに
+  含まれます。この .deb には copyright / ライセンスの
+  ファイルが同梱されておらず、イメージ内にも
+  /usr/share/doc/tailscale/ はありません。バイナリ内の
+  表示ではライセンス情報の参照先として
+  https://tailscale.com/licenses/tailscale が挙げられています
+  (tailscale コマンドの licenses サブコマンドでも確認でき
+  ます)。同梱された Go 依存関係には複数のライセンスが
+  混在します。イメージを公開配布する前に、この参照先で
+  再配布条件を確認し、必要であればライセンス本文を
+  イメージ内に収録するか、このパッケージを除外して
+  ください。本ファイル作成時点では、この確認は未完了です。
+
+Chromium snap:
+  イメージには含まれません。初回起動時に snapd 経由で
+  Snap Store から取得します (config/tiny-install-browser)。
+  Chromium と snap の配布条件は Google / Canonical 等の
+  条件に従い、本リポジトリは取得の仕組みだけを提供します。
+
+Tailscale の apt 鍵:
+  ビルド時に公式リポジトリから取得するもので、リポジトリ
+  には鍵材料を含めていません。
+
+----------------------------------------------------------------------
+8. 配布対象外のもの (.gitignore で除外)
+----------------------------------------------------------------------
+
+次のものは公開リポジトリには含めません。
+
+- workdata/ 一式: rootfs、ダウンロード済み .deb 群
+  (apt キャッシュ)、展開済みホストツール、QEMU / OVMF の
+  コピー、署名済みバイナリの抽出物、旧イメージの退避、
+  起動テストの証拠画像、ログなど。すべて再生成可能か、
+  取得手順のある作業データです。
+- usb/tiny-ubuntu.img と .sha256、iso/tiny-ubuntu.iso と
+  .sha256: 成果物イメージそのもの。第6項と第7項の条件を
+  満たす形で別途配布する場合に限り公開してください。
+- iso/tools/ 配下のバイナリとライブラリ: 第3項のとおり。
+  iso/tools/README.md だけを例外として残します。
+- records/、wip.txt、done.txt: 作業記録。
+- *.deb: ダウンロードしたパッケージそのもの。
+
+リポジトリに認証情報、秘密鍵、SSH ホスト鍵、ログイン状態は
+含まれません (このことは usb/verify.sh と iso/verify-iso.sh
+の秘密情報スキャンでも検査しています)。
+usb/config/pe-verify.py にある証明書 SHA-256 指紋は公開
+証明書の識別子であり、秘密情報ではありません。
+
+----------------------------------------------------------------------
+9. 商標と免責
+----------------------------------------------------------------------
+
+Ubuntu は Canonical Ltd. の商標です。Chromium は Google の
+商標、Tailscale は Tailscale, Inc. の商標、その他の名称は
+それぞれの所有者の商標または製品名です。本プロジェクトは
+これらの組織の公式プロダクトではなく、承認や推奨を受けた
+ものではありません。各名称は対象を示すために使っています。
+
+本リポジトリとイメージは現状有姿で提供され、明示・黙示を
+問わずいかなる保証もありません。再配布する場合は、配布物に
+含まれる各構成要素のライセンス条件を確認してください。
+この NOTICE は法的助言ではなく、公開時点の確認結果の記録
+です。ライセンスの解釈に疑義がある場合は、各ライセンス本文
+と権利者の条件に従ってください。
+

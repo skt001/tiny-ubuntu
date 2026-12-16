@@ -1,0 +1,55 @@
+2026-12-15T12:41:10+09:00 開始: 元成果物確認中
+2026-12-15T12:42:28+09:00 設計確定: FATにEFI+kernel+新initrd、ISO9660にsquashfs+boot一式、initにCD/ISO経路追加(isofs同梱)。qemu-system-x86_64と/dev/kvmは無くVM起動確認は不可。
+2026-12-15T12:42:42+09:00 材料取り出し: 最終tiny-ubuntu.img ESPからkernel/initrd/squashfs/EFIを抽出中
+2026-12-15T12:43:39+09:00 材料コピー: 最終img ESP抽出完了(squashfs sha一致)、initrd展開完了。xorriso/mtoolsを作業場所へコピーする。
+2026-12-15T12:43:51+09:00 ツールコピー完了: xorriso 1.5.6 と mtools を ./tools へ配置
+2026-12-15T12:45:11+09:00 試行確認: xorriso -e esp.img + -efi-boot-part --efi-boot-image でGPT EF00とUEFI ElTorito同時生成を確認。マニフェスト作成へ進む。
+2026-12-15T12:46:00+09:00 ISOビルド開始: ./build-iso.sh をフォアグラウンド実行
+2026-12-15T12:46:29+09:00 問題発見: 31MiB FAT32はクラスタ不足で仕様未満。FAT16へ変更して再ビルドする(ElTorito載荷上限65535セクタとの両立のため)。
+2026-12-15T12:47:04+09:00 ISO構築完了(FAT16版): tiny-ubuntu.iso 再生成。機械検証スクリプトを作成する。
+2026-12-15T12:48:02+09:00 機械検証開始: ./verify-iso.sh をフォアグラウンド実行
+2026-12-15T12:48:28+09:00 検証スクリプト誤り修正: TMPD絶対パス化、GPT EF00列、FATラベル順、モジュール比較の集計。ISO再検証する。
+2026-12-15T12:49:14+09:00 独立確認: 元プロジェクトverify.sh実行とElToritoカタログ直接解析を行う
+2026-12-15T12:50:38+09:00 検証完了: 独自71/71、元verify.sh 131/131(ISO4件含む)、ElToritoカタログ直接解析一致。作業コピー整理中。
+2026-12-15T12:51:07+09:00 最終報告done.txtを作成完了。コミット・プッシュなし。秘密情報の混入なし(検証範囲内)。
+2026-12-15T13:17:39+09:00 再調査開始: VirtualBox再起動ループ。EFI初期化後リセット、kernel痕跡なし。既存ISOは前回検証71/71通過だがVM未起動のため要深掘り。
+2026-12-15T13:18:57+09:00 診断: BPB/catalog/GRUB prefix確認済。実起動テストのためqemu-system-x86_64とOVMFを作業場所へ取得を試行(システムへは入れない)
+2026-12-15T13:19:42+09:00 実起動テスト開始: 現行ISOをOVMF(TCG,4GB/1CPU,CD起動)で起動し画面撮影する
+2026-12-15T13:21:45+09:00 再現成功: OVMFでBoot0002 loading/starting直後Reset Systemのループ。カーネル前失敗。原因切り分けへ進む
+2026-12-15T13:22:16+09:00 切り分けA: 元tiny-ubuntu.imgをHDDとしてOVMF起動する
+2026-12-15T13:25:01+09:00 重要: 元imgをHDD起動でも同症状(OvfM)。バイナリ自体/QEMU環境/検証方法の切り分けが必要。例外ログ取得へ
+2026-12-15T13:26:02+09:00 発見: CPU例外なし。shim/grubが正常リターンしBdsDxeがResetしている。shimかgrubか切り分けへ
+2026-12-15T13:26:16+09:00 切り分け: CPU=maxで元img再テスト
+2026-12-15T13:27:48+09:00 切り分けB: diag1 shim経由とdiag2 grub直結をHDD起動する
+2026-12-15T13:30:17+09:00 突破口: grub直結(diag2)はGRUB起動成功、shim経由(diag1)は即リセット。shimの第二段ロード失敗が原因と特定。shim/fbx/検証を切り分ける
+2026-12-15T13:32:19+09:00 発見: fbx64.efi除去でshim->GRUB成功(0リセット)。fbx直接とubuntu-grub追加でメカニズム確認
+2026-12-15T13:34:35+09:00 確認: fbxはCSVのshimx64.efiを探すフォールバックと推定。ubuntuにshim+CSVを置く版も試す
+2026-12-15T13:35:53+09:00 原因確定: shimはfbx64.efiを先にロードしfbxが不存在のubuntu/shimx64.efiを探してResetSystem。fbx除去版ISOを再ビルドする
+2026-12-15T13:36:17+09:00 ISO再ビルド開始(fbx除去版)
+2026-12-15T13:37:15+09:00 修正版ISOの実起動テスト開始: OVMF CDROM 280秒
+2026-12-15T13:42:16+09:00 shim通過しkernel/initrd起動したがlive media not found。/devにsr/sd無し。IDEドライバ不足か切り分け
+2026-12-15T13:42:50+09:00 直接起動診断開始(IDE CD): シリアルで/devとdmesgを見る
+2026-12-15T13:44:46+09:00 第2原因特定: initのCD走査glob /dev/sr[a-z]* はsr0(数字)に一致しない。手動mountは成功確認済。glob修正する
+2026-12-15T13:45:05+09:00 ISO再ビルド開始(glob修正版)
+2026-12-15T13:45:42+09:00 glob修正版の実起動テスト開始: OVMF CDROM 280秒
+2026-12-15T13:50:42+09:00 第3層: /dev/loop0不在でsquashfs mount失敗。loopノード生成を調べる
+2026-12-15T13:50:55+09:00 直接起動でloop失敗を再現し診断コマンド実行
+2026-12-15T13:53:23+09:00 第3原因: initrdにproc/sys/devディレクトリ無くproc mount失敗→busybox loop mountのfstype自動検出失敗。mkdir追記の効果を直接確認
+2026-12-15T13:54:25+09:00 ISO再ビルド開始(proc/sys mkdir修正版)
+2026-12-15T13:55:12+09:00 proc/sys修正版の実起動テスト開始: OVMF CDROM 280秒
+2026-12-15T14:00:22+09:00 直接起動でsystemd/ログインまで確認(SMP4/maxCPUで速度補助)
+2026-12-15T14:05:01+09:00 直接起動でデスクトップ到達を確認。OVMF+ISOでもSMP4で最終確認する
+2026-12-15T14:10:30+09:00 最終ISO再ビルド(README追記分)と検証、boot-test-iso.pyで最終実起動
+2026-12-15T14:16:09+09:00 証拠保存と中間生成物整理を行う
+2026-12-15T14:17:05+09:00 整理後verify 78/78最終確認。秘密情報スキャン問題なし(verify内パターン自己言及のみ)
+2026-12-15T14:17:05+09:00 最終報告done.txtを作成完了。コミット・プッシュなし。元tiny-ubuntu未変更(sha一致)
+2026-12-15T16:02:05+0900 開始: 前回記録読了(iso/done.txt=fixed ISO QEMU確認済/VirtualBox未確認)。有線DHCP失敗の原因調査中
+2026-12-15T16:27:13+0900 再ビルド完了: 新img sha256=76974b1654a6b64daa9c336b6a2935cbdf18cd6ed310f5e58197c64782524cad。verify実行中
+2026-12-15T16:28:33+0900 機械検証完了: 新img verify.sh 137 passed / 0 failed。旧img対照は128 passed / 5 failed(全て新規有線DHCP検査)。ISO再ビルド開始
+2026-12-15T16:28:49+0900 機械検証完了: 新img verify.sh 137 passed / 0 failed。旧img対照は128 passed / 5 failed(全て新規有線DHCP検査)。ISO再ビルド完了 sha256=bf403b1c... でverify-iso.shを実行する
+2026-12-15T16:29:16+0900 ISO再検証完了: 84 passed / 0 failed(新規有線DHCP検査6件含む)。QEMU実起動テストへ
+2026-12-15T17:34:20+0900 開始: 前回wip/done読了。Chromium導入の競合修正に着手
+2026-12-15T17:35:43+0900 経路特定: (1)systemd tiny-firstboot→tiny-install-browser (2)openbox autostart→tiny-browser→xterm導入窓 (3)menu→同上。1と2が同時snap installで競合。修正: 導入単独化(flock)・窓廃止
+2026-12-15T17:37:38+0900 退避完了: 現行img/isoをpre-browserfixとして退避。img再ビルド後にISO再生成
+2026-12-15T17:49:33+0900 ISO再生成+検証完了: 84 passed/0 failed。短時間実起動テストへ
+2026-12-15T18:03:18+0900 最終報告done.txtを作成完了(ルート+iso同文)。コミット・プッシュなし

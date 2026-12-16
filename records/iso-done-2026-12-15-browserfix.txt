@@ -1,0 +1,148 @@
+Tiny Ubuntu Chromium導入窓の競合修正報告
+==========================================
+日付: 2026-12-15 (JST)
+対象: ./tiny-ubuntu/tiny-ubuntu.img (USB版) と ./iso/tiny-ubuntu.iso (ISO版)
+結論: 「Installing Chromium (network required)」導入窓を廃止し、
+      Chromium snapの導入を裏の単一実行主体に統一した。
+      両成果物を再生成し、機械検証はすべて通過した。
+      実起動テストは指示どおり短時間1回で切り上げたため、
+      デスクトップ到達・アドレス取得・名前解決・導入完了・
+      窓なし表示のいずれも「今回の実行では未確認」である
+      (理由は下記。起動経路とネットワーク設定自体は前回
+      ラウンドから不変で、前回QEMU/VirtualBoxで確認済み)。
+      VirtualBoxでの窓なし確認をお願いしたい。
+
+最終成果物
+----------
+USB版: tiny-ubuntu/tiny-ubuntu.img
+  1478492160 bytes
+  sha256 f57bd0a2d32cbc9ebeb181d1950b06d5b70a5a394c0d8c9cde3155f87a060c5d
+  (tiny-ubuntu.img.sha256 と一致を再計算で確認)
+ISO版: iso/tiny-ubuntu.iso
+  1213214720 bytes
+  sha256 86d4d0f09b8ae82c81a91d852f1f7a5c5d071c334ee08509c50132cdf09d2bb0
+  (tiny-ubuntu.iso.sha256 と一致を再計算で確認)
+旧成果物は tiny-ubuntu-workdata/pre-browserfix-tiny-ubuntu.img(.sha256) と
+同 .iso へ退避済み。
+
+原因: Chromium導入の実行主体が2つあった
+--------------------------------------
+起動時に snap install chromium を実行しうる経路は次のとおりで、
+(1)と(2)(3)が同時に走って競合していた。
+  (1) systemd サービス tiny-firstboot.service (起動時、裏)
+      -> setsid /usr/local/bin/tiny-install-browser
+         (DISPLAY無し。snap install のみで起動はしない)
+  (2) デスクトップ自動起動 (/etc/xdg/openbox/autostart)
+      -> /usr/local/bin/tiny-browser
+         未導入の間は xterm「Installing Chromium (network
+         required)」窓を開き、その中で tiny-install-browser
+         を実行していた。
+  (3) デスクトップ右クリックメニュー「Chromium」
+      (/etc/xdg/openbox/menu.xml) -> (2)と同じ tiny-browser
+      経由で同じ導入窓を開く。
+(2)(3)の窓内導入は起動直後に(1)と重なるため、負けた側が
+snapdから error: snap "chromium" has "install-snap" change
+in progress を即座に受け、ネットワーク確認と再試行を促す
+失敗表示になっていた。旧 tiny-install-browser には
+「snap(1)が同時導入を直列化するので競合は無害」との前提が
+書かれていたが、実際は直列化されず即エラーになっていた。
+install-to-disk 経路に導入の起動は無く無関係だった。
+
+修正内容 (実行主体を1つに統一し、窓を廃止)
+------------------------------------------
+- config/tiny-install-browser (書換え):
+  snap install chromium を実行する唯一の場所にした。
+  flock (/var/lib/tiny-ubuntu/browser-install.lock) で排他し、
+  導入中はロック待ち、導入済みなら即座に無言で終了する。
+  窓は開かず、対話プロンプト (Press Enter待ち) も廃止した。
+  失敗時は /var/log/tiny-firstboot.log への記録のみで終了する。
+  ロック外から導入が始まっていた場合は "change in progress"
+  を検出して完了を待つ (失敗として扱わない)。
+  Chromium の起動は一切行わない (起動は tiny-browser の役割)。
+- config/tiny-browser (書換え):
+  導入窓 (xterm) を廃止した。snapがあればそのまま起動する。
+  無い場合は裏導入が走っているかロックで確認し、走っていなければ
+  裏導入 (tiny-install-browser) を起動して、窓なし無言で
+  完了を待ってから起動する。裏導入が結果なく終わった場合は
+  無言で終了する (次回クリックで同じ裏導入を再試行)。
+- config/tiny-firstboot.service / config/openbox-autostart:
+  起動仕様はそのまま、説明コメントのみ更新。
+- verify.sh: 旧DISPLAY検査1件を回帰検査5件に置換した
+  (flock排他があること、snap install chromium を実行する
+  こと、対話プロンプトが無いこと、tiny-browser が導入窓を
+  開かないこと、tiny-browser が snap install を直接実行
+  しないこと)。
+- README.md / VERIFICATION.md: デスクトップ初期状態と
+  導入経路の説明を実態に合わせて是正した。
+- ネットワーク設定 (tiny-wired-dhcp.nmconnection と
+  10-globally-managed-devices.conf)、kernel/initrd/GRUB は
+  前回ラウンドから変更していない。
+
+検証内容
+--------
+機械的検証:
+- USB版img verify.sh: 141 passed / 0 failed (最終版で再実行、
+  終了コード0)。対照として修正前の旧imgに新しいverify.shを
+  実行すると 134 passed / 7 failed となり、失敗は設定
+  ファイル4件の不一致、flock排他の欠落、対話プロンプトの
+  存在、導入窓の存在の7件ちょうどで、新検査が競合の回帰を
+  検出することを確認した。
+- ISO版 verify-iso.sh: 84 passed / 0 failed (終了コード0)。
+  ISO内のsquashfsが新しいimgとバイト一致することも確認済み。
+- flockの排他・解放検出・ロック待ちをホストで実測した
+  (保持中はbusy判定、解放後はfree判定、ロック待ちは保持者
+  解放後に取得できることを確認)。
+
+実起動テスト (QEMU 10.2.1 + OVMF 2025.11、TCG SMP4/max、
+修正版imgをHDD接続、260秒で1回のみ。指示どおり短時間で
+切り上げ、再実行していない):
+- Reset System は0回。OVMF->GRUB->kernel->initrd までは到達。
+- 190秒時点の画面は init の「mounting /dev/sda1」表示のまま、
+  250秒時点は画面切替直後とみられる黒画面で、デスクトップ
+  画面には到達しなかった (この実行ではTCG起動が前回より遅い)。
+  証拠は tiny-ubuntu-workdata/boot-evidence/browserfix1/。
+  到達状況の切り分け:
+    デスクトップ到達            未確認 (260秒で未到達)
+    アドレス取得 (DHCP)         未確認 (この実行では画面未到達)
+    名前解決 (DNS)              未確認 (同上。あわせてこの検証
+                                環境のQEMUネットワークからは
+                                前回ラウンドでも名前解決が
+                                届かなかった)
+    Chromium導入完了            未確認 (同上。到達前に終了)
+    導入窓・失敗表示が出ないこと 画面では未確認 (デスクトップに
+                                到達せず)。窓を出す経路自体を
+                                削除したことは機械検証で確認済み
+- 補足: 起動経路ファイルとネットワーク設定は前回ラウンドから
+  不変であり、前回ラウンドでQEMU (デスクトップ・DHCP到達) と
+  VirtualBox実機相当 (有線DHCP・DNS通過、デスクトップ到達、
+  Chromium起動、Tailscale接続) が確認済みである。今回の変更は
+  Chromium導入スクリプトのみである。
+
+未確認事項 (正直に)
+------------------
+- VirtualBox での起動確認は未確認 (この作業ホストに
+  VirtualBox/Windowsは無いため)。新しいISOについて、起動して
+  デスクトップにコンソールだけが表示され「Installing
+  Chromium」窓が出ないこと、そのまま待つと裏で導入が進み
+  Chromiumが自動で開くこと、開かない場合は
+  /var/log/tiny-firstboot.log に競合エラーが無いことの
+  確認をお願いしたい。
+- QEMU実起動でのデスクトップ到達以降 (DHCP/DNS/導入完了/窓なし
+  表示) はすべて未確認 (上記のとおり今回は260秒で未到達。
+  長時間テストの繰り返しは指示により行っていない)。
+- Secure Boot有効での起動は未確認 (従来どおり。shim経由の
+  連鎖は維持している)。
+- BIOS起動は従来どおり非提供。
+
+その他
+------
+- コミットとプッシュはしていない。
+- 成果物への認証情報・秘密鍵の混入はない (verify.sh と
+  verify-iso.sh のスキャン項目で確認済み)。
+- ビルド/検証ログ: tiny-ubuntu-workdata/build-browserfix.log、
+  verification-browserfix.log (および -oldimg/-final)、
+  iso/build-iso-browserfix.log、iso/verification-browserfix.log。
+- 前回の iso/done.txt は tiny-ubuntu-workdata/
+  pre-browserfix-iso-done.txt へ退避した。
+- 再検証する場合: tiny-ubuntu/ で ./verify.sh、iso/ で
+  ./build-iso.sh の後に ./verify-iso.sh。

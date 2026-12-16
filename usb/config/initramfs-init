@@ -1,0 +1,129 @@
+#!/bin/sh
+# Tiny Ubuntu initramfs init (busybox sh, runs as PID 1 in initrd).
+#
+# Boot flow:
+#   1. mount proc/sys/dev, load the modules the initrd ships with,
+#      in dependency order (storage drivers first so the boot
+#      media itself appears, then loop/xz_dec/squashfs/overlay and
+#      FAT/NLS helpers) - insmod failures are fine because a module
+#      may be built into the kernel (=y) and absent from /modules.
+#   2. scan block devices for the partition labelled TINYUBUNTU that
+#      contains /live/filesystem.squashfs. Only GPT partition media
+#      is supported: there is deliberately no CD-ROM (/dev/sr*) or
+#      ISO9660 path (no ISO is generated; see build.sh).
+#   3. loop-mount the squashfs read-only at /ro, put a tmpfs upper
+#      layer at /rw, overlay both at /newroot.
+#   4. move api filesystems across and switch_root into systemd.
+#
+# If anything fails, drop to an interactive busybox shell instead of
+# panicking, so the boot failure can be inspected on the console.
+
+export PATH=/bin:/usr/bin:/sbin:/usr/sbin
+
+# The initramfs cpio ships no proc/sys/dev directories and the
+# kernel only auto-creates /dev (devtmpfs automount), so create
+# the mountpoints first: without /proc the mounts below fail
+# with ENOENT, and busybox mount's loop fstype autodetection
+# (which reads /proc/filesystems) then fails the squashfs loop
+# mount with ENOENT as well. Same latent defect as on the ISO
+# variant; harmless here is not an option because the loop
+# mount below is on the only boot path.
+mkdir -p /proc /sys /dev 2>/dev/null
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+
+# Load initrd modules in dependency order (missing file = built
+# into the kernel, ignore). The order is load-bearing: a module
+# insmodded before its dependency fails and is never retried.
+# Storage chains first (hkdf -> nvme-auth -> nvme-core -> nvme;
+# rpmb-core -> mmc_block; cqhci/sdhci -> sdhci-uhs2 -> sdhci-pci
+# and sdhci-acpi; libahci -> ahci; usb-storage -> uas), then the
+# live-image chain (loop, the xz decoder, squashfs, overlay) and
+# the FAT/NLS helpers for the ESP mount below. build.sh bundles
+# exactly the =m closure of these seeds (from modules.dep) and
+# dies if this list and the bundled set disagree on order.
+for ko in /modules/hkdf.ko /modules/nvme-keyring.ko /modules/nvme-auth.ko \
+          /modules/nvme-core.ko /modules/nvme.ko \
+          /modules/rpmb-core.ko /modules/mmc_block.ko \
+          /modules/cqhci.ko /modules/sdhci.ko /modules/sdhci-uhs2.ko \
+          /modules/sdhci-pci.ko /modules/sdhci-acpi.ko \
+          /modules/libahci.ko /modules/ahci.ko \
+          /modules/usb-storage.ko /modules/uas.ko \
+          /modules/loop.ko /modules/xz_dec.ko /modules/squashfs.ko /modules/overlay.ko \
+          /modules/nls_cp437.ko /modules/nls_utf8.ko /modules/nls_iso8859-1.ko \
+          /modules/fat.ko /modules/vfat.ko; do
+    [ -f "$ko" ] && insmod "$ko" 2>/dev/null
+done
+
+echo "Tiny Ubuntu: searching for live media (LABEL=TINYUBUNTU)..." >&2
+
+mkdir -p /media /ro /rw /newroot
+
+found=""
+tries=0
+while [ $tries -lt 30 ]; do
+    # Partition devices only (the live media is an ESP partition):
+    # sd/vd partitions (sda1, sda10, ...), NVMe (nvme0n1p1),
+    # mmcblk (mmcblk0p1), Xen (xvda1) and IDE (hda1). Patterns like
+    # /dev/nvme?n? would only match whole disks, never partitions.
+    # There is no blkid pre-filter: the busybox in the initrd has no
+    # blkid applet, so a blkid-based label check would silently never
+    # filter anything. Mount attempts on non-FAT devices just fail.
+    for dev in /dev/sd[a-z]* /dev/vd[a-z]* /dev/nvme*n*p* /dev/mmcblk*p* \
+               /dev/xvd[a-z]* /dev/hd[a-z]*; do
+        [ -b "$dev" ] || continue
+        if mount -t vfat -o ro "$dev" /media 2>/dev/null; then
+            if [ -f /media/live/filesystem.squashfs ]; then
+                found="$dev"
+                break 2
+            fi
+            umount /media 2>/dev/null
+        fi
+    done
+    tries=$((tries + 1))
+    sleep 1
+done
+
+if [ -z "$found" ]; then
+    echo "Tiny Ubuntu: live media not found. Dropping to shell." >&2
+    echo "Devices:" >&2
+    ls -l /dev/sd* /dev/vd* /dev/nvme* /dev/mmcblk* /dev/xvd* /dev/hd* >&2 2>/dev/null
+    exec sh
+fi
+
+echo "Tiny Ubuntu: mounting $found" >&2
+
+mount -t squashfs -o loop,ro /media/live/filesystem.squashfs /ro || {
+    echo "Tiny Ubuntu: cannot mount squashfs. Dropping to shell." >&2
+    exec sh
+}
+
+mount -t tmpfs -o mode=755 tmpfs /rw || exec sh
+mkdir -p /rw/upper /rw/work /newroot
+mount -t overlay overlay \
+    -o "lowerdir=/ro,upperdir=/rw/upper,workdir=/rw/work" \
+    /newroot || {
+    echo "Tiny Ubuntu: cannot mount overlay. Dropping to shell." >&2
+    exec sh
+}
+
+mkdir -p /newroot/run /newroot/proc /newroot/sys /newroot/dev
+mount -t tmpfs -o mode=755 tmpfs /newroot/run 2>/dev/null
+mount --move /proc /newroot/proc 2>/dev/null || mount -t proc proc /newroot/proc
+mount --move /sys /newroot/sys 2>/dev/null || mount -t sysfs sysfs /newroot/sys
+mount --move /dev /newroot/dev 2>/dev/null || mount -t devtmpfs devtmpfs /newroot/dev
+
+# Move the live mounts into the new root so the overlay's lowerdir
+# (squashfs) and upperdir (tmpfs) stay reachable after switch_root.
+# (Switching root does not keep initrd-root mounts by path; the
+# overlay holds vfsmount references, and moving makes them visible
+# at /ro, /rw and /media inside the live system for debugging.)
+mkdir -p /newroot/ro /newroot/rw /newroot/media
+mount --move /rw /newroot/rw 2>/dev/null
+mount --move /ro /newroot/ro 2>/dev/null
+mount --move /media /newroot/media 2>/dev/null
+
+exec switch_root /newroot /sbin/init
+echo "Tiny Ubuntu: switch_root failed. Dropping to shell." >&2
+exec sh

@@ -1,0 +1,114 @@
+# Tiny Ubuntu - GRUB configuration (UEFI ISO)
+# BOOTX64.EFI on the El Torito FAT image (esp.img in the ISO) is
+# the shim; it loads the signed GRUB (grubx64.efi next to it),
+# whose baked-in prefix is /EFI/ubuntu. This same file is placed
+# at /EFI/BOOT/grub.cfg and /EFI/ubuntu/grub.cfg on that FAT
+# image, at /boot/grub/grub.cfg there, and on the ISO9660 tree.
+#
+# The first entries load the kernel and initrd from the GRUB
+# device (the El Torito FAT image). The last entries search the
+# ISO9660 volume (label TINYUBUNTUISO) and load the copies kept
+# there as a fallback if the FAT image cannot be read.
+#
+# The initramfs init (config/initramfs-init.iso, bundled in the
+# initrd) first looks for /live/filesystem.squashfs on GPT ESP
+# partitions, then on CD-ROM devices mounted as ISO9660 -- the
+# ISO carries the squashfs at /live/filesystem.squashfs -- then
+# loop-mounts it read-only, overlays a tmpfs upper layer and
+# switch_roots into systemd. No root= parameter is passed: the
+# init scans block devices itself.
+#
+# Label searches must use --label: the signed GRUB core has no
+# --fs-label search option (it fails with "unspecified search
+# type"). Confirmed by QEMU/OVMF menu screenshots.
+
+set timeout=5
+set timeout_style=menu
+insmod part_gpt
+insmod fat
+insmod iso9660
+insmod loopback
+insmod squash4
+insmod linux
+insmod normal
+insmod gfxmenu
+insmod efi_gop
+
+# Show the menu so a human can pick the fallback entry when needed.
+menuentry "Tiny Ubuntu (live)" --class ubuntu {
+    linux /boot/vmlinuz ro quiet
+    initrd /boot/initrd.img
+}
+
+menuentry "Tiny Ubuntu (live, nomodeset fallback)" --class ubuntu {
+    linux /boot/vmlinuz ro nomodeset
+    initrd /boot/initrd.img
+}
+
+menuentry "Tiny Ubuntu (live, ISO9660 boot files)" --class ubuntu {
+    search --no-floppy --label TINYUBUNTUISO --set=root
+    linux /boot/vmlinuz ro quiet
+    initrd /boot/initrd.img
+}
+
+menuentry "Tiny Ubuntu (live, ISO9660, nomodeset fallback)" --class ubuntu {
+    search --no-floppy --label TINYUBUNTUISO --set=root
+    linux /boot/vmlinuz ro nomodeset
+    initrd /boot/initrd.img
+}
+
+# Round-trip entries: from this live (CD) menu the user must
+# reach the other boot media again -- a live USB stick and an
+# already-installed disk -- plus the firmware setup. (Booting
+# the CD itself is what the entries above already do.) Each
+# media entry is probed with an "if search" test for its
+# filesystem label at menu load time and is only offered when
+# that label is present; the saved root is restored after
+# probing. No boot order (NVRAM) is changed by any of this:
+# entries are explicit menu choices only, and every medium
+# keeps its EFI/BOOT/BOOTX64.EFI firmware fallback, so
+# ISO/USB selection stays available.
+tiny_saved_root=$root
+
+# Boot a live USB stick (ESP label TINYUBUNTU). The El Torito
+# FAT image of this ISO carries that same label, so with no
+# USB stick attached this entry simply reloads this live menu
+# from the FAT image.
+if search --no-floppy --label TINYUBUNTU --set=tinyusb_root; then
+menuentry "Tiny Ubuntu (live USB, UEFI fallback)" --class ubuntu {
+    insmod part_gpt
+    insmod fat
+    insmod chain
+    search --no-floppy --label TINYUBUNTU --set=root
+    chainloader /EFI/BOOT/BOOTX64.EFI
+    boot
+}
+fi
+set root=$tiny_saved_root
+
+# Boot an already-installed Tiny Ubuntu on another disk. The
+# disk installer labels its ESP "EFI" (the live media here is
+# TINYUBUNTU / TINYUBUNTUISO, so the label finds only the
+# installed system) and its removable grub-install pass puts
+# the signed shim fallback at /EFI/BOOT/BOOTX64.EFI, so
+# chainloading needs no NVRAM entry and Secure Boot still
+# verifies the shim.
+if search --no-floppy --label EFI --set=tinyhdd_root; then
+menuentry "Tiny Ubuntu (installed disk, UEFI fallback)" --class ubuntu {
+    insmod part_gpt
+    insmod fat
+    insmod chain
+    search --no-floppy --label EFI --set=root
+    chainloader /EFI/BOOT/BOOTX64.EFI
+    boot
+}
+fi
+set root=$tiny_saved_root
+
+# Reboot into the UEFI firmware setup utility. The signed GRUB
+# core ships the efifwsetup module builtin, so no module file
+# is needed on the ESP for this entry.
+menuentry "UEFI firmware settings" {
+    insmod efifwsetup
+    fwsetup
+}

@@ -1,0 +1,24 @@
+# Tiny Ubuntu default wired connection: DHCPv4 + SLAAC/DHCPv6 on
+# any Ethernet device. There is deliberately no connection.interface-name
+# and no ethernet.mac-address below, so the profile matches whatever
+# the terminal's wired NIC is called (predictable or legacy naming,
+# VirtualBox or physical machine). NetworkManager activates
+# it automatically (autoconnect) as soon as a matching device is
+# managed; see /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
+# for the snippet override that makes Ethernet managed at all.
+# This file must keep mode 0600 (NetworkManager keyfile plugin
+# requirement for system connections).
+[connection]
+id=tiny-wired-dhcp
+uuid=303feb9d-ed30-4c8a-beda-ccd7ddc09738
+type=ethernet
+autoconnect=true
+
+[ethernet]
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto
+addr-gen-mode=default
